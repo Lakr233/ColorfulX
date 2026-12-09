@@ -13,7 +13,14 @@ import Foundation
 
     open class NSMetalView: NSView {
         var metalLink: MetalLink? = try? .init()
-        var qualifiedForUpdate: Bool = true
+
+        var qualifiedForUpdate: Bool {
+            window != nil
+                && frame.width > 0
+                && frame.height > 0
+                && alphaValue > 0
+                && !isHiddenOrHasHiddenAncestor
+        }
 
         init() {
             super.init(frame: .zero)
@@ -28,6 +35,7 @@ import Foundation
                     self?.vsyncCheckQualificationAndSend()
                 }
             }
+            updateQualificationCheck()
         }
 
         @available(*, unavailable)
@@ -40,13 +48,7 @@ import Foundation
         func vsync() {}
 
         private func updateQualificationCheck() {
-            qualifiedForUpdate = [
-                window != nil,
-                frame.width > 0,
-                frame.height > 0,
-                alphaValue > 0,
-                !isHidden,
-            ].allSatisfy(\.self)
+            metalLink?.displayLink.isPaused = !qualifiedForUpdate
         }
 
         override open var frame: NSRect {
@@ -55,6 +57,11 @@ import Foundation
                 super.frame = newValue
                 updateQualificationCheck()
             }
+        }
+
+        override open func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            updateQualificationCheck()
         }
 
         override open var isHidden: Bool {
@@ -73,13 +80,31 @@ import Foundation
             }
         }
 
+        override open func viewDidHide() {
+            super.viewDidHide()
+            updateQualificationCheck()
+        }
+
+        override open func viewDidUnhide() {
+            super.viewDidUnhide()
+            updateQualificationCheck()
+        }
+
+        override open func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            updateQualificationCheck()
+        }
+
         override open func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             updateQualificationCheck()
         }
 
         private func vsyncCheckQualificationAndSend() {
-            guard qualifiedForUpdate else { return }
+            guard qualifiedForUpdate else {
+                updateQualificationCheck()
+                return
+            }
             vsync()
         }
 

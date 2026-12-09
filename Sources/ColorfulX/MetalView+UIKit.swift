@@ -10,7 +10,32 @@
 
     open class UIMetalView: UIView {
         var metalLink: MetalLink? = try? .init()
-        var qualifiedForUpdate: Bool = true
+
+        private var isLocallyQualifiedForUpdate: Bool {
+            window != nil
+                && bounds.width > 0
+                && bounds.height > 0
+                && alpha > 0
+                && !isHidden
+        }
+
+        private var hasHiddenAncestor: Bool {
+            var current = superview
+            while let view = current {
+                if view.isHidden {
+                    return true
+                }
+                current = view.superview
+            }
+            return false
+        }
+
+        var qualifiedForUpdate: Bool {
+            isLocallyQualifiedForUpdate
+                && frame.width > 0
+                && frame.height > 0
+                && !hasHiddenAncestor
+        }
 
         init() {
             super.init(frame: .zero)
@@ -34,6 +59,7 @@
             metalLink.onSynchronizationUpdate = { [weak self] in
                 self?.vsyncCheckQualificationAndSend()
             }
+            updateQualificationCheck()
         }
 
         @available(*, unavailable)
@@ -44,13 +70,10 @@
         deinit { metalLink = nil }
 
         private func updateQualificationCheck() {
-            qualifiedForUpdate = [
-                window != nil,
-                frame.width > 0,
-                frame.height > 0,
-                alpha > 0,
-                !isHidden,
-            ].allSatisfy(\.self)
+            // Only pause DisplayLink for local view properties that UIKit reports via overrides.
+            // UIKit has no viewDidHide/viewDidUnhide callback for ancestors, so ancestor isHidden
+            // is re-evaluated on each tick to skip rendering without getting stuck when unhidden.
+            metalLink?.displayLink.isPaused = !isLocallyQualifiedForUpdate
         }
 
         override open var frame: CGRect {
@@ -73,6 +96,7 @@
 
                 super.bounds = newValue
                 CATransaction.commit()
+                updateQualificationCheck()
             }
         }
 
@@ -114,7 +138,10 @@
         }
 
         private func vsyncCheckQualificationAndSend() {
-            guard qualifiedForUpdate else { return }
+            guard qualifiedForUpdate else {
+                updateQualificationCheck()
+                return
+            }
             vsync()
         }
 

@@ -8,7 +8,7 @@
 import Foundation
 import MetalKit
 
-private enum MetalProgram: String {
+enum MetalProgram: String, Hashable {
     case colorful = """
     #include <metal_stdlib>
 
@@ -165,8 +165,86 @@ private enum MetalProgram: String {
     """
 }
 
+final class MetalResourceCache: @unchecked Sendable {
+    static let shared = MetalResourceCache()
+
+    private struct PipelineKey: Hashable {
+        let program: MetalProgram
+        let functionName: String
+    }
+
+    private final class DeviceResources {
+        var commandQueue: (any MTLCommandQueue)?
+        var libraries: [MetalProgram: any MTLLibrary] = [:]
+        var computePipelines: [PipelineKey: any MTLComputePipelineState] = [:]
+    }
+
+    private let lock = NSLock()
+    private let table = NSMapTable<AnyObject, DeviceResources>(
+        keyOptions: [.weakMemory, .objectPointerPersonality],
+        valueOptions: [.strongMemory],
+    )
+
+    func commandQueue(for device: any MTLDevice) -> (any MTLCommandQueue)? {
+        lock.withLock {
+            if let existing = table.object(forKey: device)?.commandQueue {
+                return existing
+            }
+            guard let queue = device.makeCommandQueue() else {
+                return nil
+            }
+            resourcesLocked(for: device).commandQueue = queue
+            return queue
+        }
+    }
+
+    func library(for device: any MTLDevice, program: MetalProgram = .colorful) throws -> any MTLLibrary {
+        try lock.withLock {
+            try libraryLocked(for: device, program: program)
+        }
+    }
+
+    func computePipelineState(
+        for device: any MTLDevice,
+        program: MetalProgram = .colorful,
+        functionName: String,
+    ) throws -> (any MTLComputePipelineState)? {
+        try lock.withLock {
+            let key = PipelineKey(program: program, functionName: functionName)
+            if let existing = table.object(forKey: device)?.computePipelines[key] {
+                return existing
+            }
+            let library = try libraryLocked(for: device, program: program)
+            guard let function = library.makeFunction(name: functionName) else {
+                return nil
+            }
+            let pipelineState = try device.makeComputePipelineState(function: function)
+            resourcesLocked(for: device).computePipelines[key] = pipelineState
+            return pipelineState
+        }
+    }
+
+    private func libraryLocked(for device: any MTLDevice, program: MetalProgram) throws -> any MTLLibrary {
+        if let existing = table.object(forKey: device)?.libraries[program] {
+            return existing
+        }
+        let library = try device.makeLibrary(source: program.rawValue, options: nil)
+        resourcesLocked(for: device).libraries[program] = library
+        return library
+    }
+
+    private func resourcesLocked(for device: any MTLDevice) -> DeviceResources {
+        if let existing = table.object(forKey: device) {
+            return existing
+        }
+        let resources = DeviceResources()
+        table.setObject(resources, forKey: device)
+        return resources
+    }
+}
+
 public extension MTLDevice {
     func createColorfulLibrary() throws -> MTLLibrary {
-        try makeLibrary(source: MetalProgram.colorful.rawValue, options: nil)
+        try MetalResourceCache.shared.library(for: self, program: .colorful)
     }
 }

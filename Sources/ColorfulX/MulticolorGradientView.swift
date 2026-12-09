@@ -18,7 +18,7 @@ open class MulticolorGradientView: MetalView {
     }
 
     private var needsRender: Bool = false
-    private var computePipelineState: MTLComputePipelineState?
+    private(set) var computePipelineState: MTLComputePipelineState?
     /// Lets one frame be in flight at a time. Taken on the main thread and
     /// returned from Metal's completion thread, which an NSLock does not allow.
     private let frameInFlight = DispatchSemaphore(value: 1)
@@ -32,9 +32,10 @@ open class MulticolorGradientView: MetalView {
         super.init()
 
         if let device = metalLink?.metalDevice,
-           let library = try? device.createColorfulLibrary(),
-           let computeProgram = library.makeFunction(name: "blend_colors"),
-           let pipelineState = try? device.makeComputePipelineState(function: computeProgram)
+           let pipelineState = try? MetalResourceCache.shared.computePipelineState(
+               for: device,
+               functionName: "blend_colors",
+           )
         {
             computePipelineState = pipelineState
         } else {
