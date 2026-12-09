@@ -16,5 +16,7 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+    - name: Run Swift Tests
+      run: swift test
     - name: Run Test Build
       run: ./Scripts/test.build.sh

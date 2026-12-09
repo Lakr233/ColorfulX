@@ -11,7 +11,7 @@
     open class UIMetalView: UIView {
         var metalLink: MetalLink? = try? .init()
 
-        private var isLocallyQualifiedForUpdate: Bool {
+        var isLocallyQualifiedForUpdate: Bool {
             window != nil
                 && bounds.width > 0
                 && bounds.height > 0

@@ -33,7 +33,10 @@ let package = Package(
         ),
         .testTarget(
             name: "ColorfulXTests",
-            dependencies: ["ColorfulX"],
+            dependencies: [
+                "ColorfulX",
+                "ColorVector",
+            ],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
             ],
