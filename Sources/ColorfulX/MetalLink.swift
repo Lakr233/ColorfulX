@@ -30,7 +30,7 @@ class MetalLink: DisplayLinkDelegate {
 
     init() throws {
         guard let metalDevice = MTLCreateSystemDefaultDevice(),
-              let commandQueue = metalDevice.makeCommandQueue()
+              let commandQueue = MetalResourceCache.shared.commandQueue(for: metalDevice)
         else {
             throw MetalError.missingQualifiedHardware
         }
@@ -45,7 +45,8 @@ class MetalLink: DisplayLinkDelegate {
         metalLayer.isOpaque = false
         metalLayer.presentsWithTransaction = false
         metalLayer.backgroundColor = CGColor(red: 0, green: 0, blue: 0, alpha: 0)
-        metalLayer.allowsNextDrawableTimeout = false
+        // Allow nextDrawable() to time out (1s) instead of blocking the main thread indefinitely if the GPU stalls.
+        metalLayer.allowsNextDrawableTimeout = true
         metalLayer.actions = [
             "position": NSNull(),
             "bounds": NSNull(),

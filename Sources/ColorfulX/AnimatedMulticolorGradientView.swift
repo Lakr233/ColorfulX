@@ -150,9 +150,11 @@ open class AnimatedMulticolorGradientView: MulticolorGradientView {
                 // Use CATransaction to ensure execution in the next run loop
                 CATransaction.begin()
                 CATransaction.setCompletionBlock { [weak self] in
-                    self?.layoutIfNeeded()
-                    self?.updateRenderParameters(deltaTime: 0) // No animation needed during initialization
-                    self?.renderIfNeeded()
+                    guard let self else { return }
+                    layoutIfNeeded()
+                    guard qualifiedForUpdate else { return }
+                    updateRenderParameters(deltaTime: 0) // No animation needed during initialization
+                    renderIfNeeded()
                 }
                 CATransaction.commit()
             }
@@ -162,7 +164,9 @@ open class AnimatedMulticolorGradientView: MulticolorGradientView {
     #if !canImport(UIKit) && canImport(AppKit)
         override open func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            guard window != nil else { return }
             layoutSubtreeIfNeeded()
+            guard qualifiedForUpdate else { return }
             updateRenderParameters(deltaTime: deltaTimeForRenderParametersUpdate())
             renderIfNeeded()
         }

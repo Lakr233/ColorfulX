@@ -17,8 +17,8 @@ open class MulticolorGradientView: MetalView {
         }
     }
 
-    private var needsRender: Bool = false
-    private var computePipelineState: MTLComputePipelineState?
+    private(set) var needsRender: Bool = false
+    private(set) var computePipelineState: MTLComputePipelineState?
     /// Lets one frame be in flight at a time. Taken on the main thread and
     /// returned from Metal's completion thread, which an NSLock does not allow.
     private let frameInFlight = DispatchSemaphore(value: 1)
@@ -32,9 +32,10 @@ open class MulticolorGradientView: MetalView {
         super.init()
 
         if let device = metalLink?.metalDevice,
-           let library = try? device.createColorfulLibrary(),
-           let computeProgram = library.makeFunction(name: "blend_colors"),
-           let pipelineState = try? device.makeComputePipelineState(function: computeProgram)
+           let pipelineState = try? MetalResourceCache.shared.computePipelineState(
+               for: device,
+               functionName: "blend_colors",
+           )
         {
             computePipelineState = pipelineState
         } else {
@@ -65,10 +66,9 @@ open class MulticolorGradientView: MetalView {
         }
 
         guard let metalLink,
-              let computePipelineState,
               let drawable = metalLink.metalLayer.nextDrawable(),
               let commandBuffer = metalLink.commandQueue.makeCommandBuffer(),
-              let commandEncoder = commandBuffer.makeComputeCommandEncoder()
+              encodeRender(into: drawable.texture, commandBuffer: commandBuffer)
         else {
             frameInFlight.signal()
             CATransaction.commit()
@@ -76,6 +76,21 @@ open class MulticolorGradientView: MetalView {
         }
         commandBuffer.addCompletedHandler { _ in
             frameInFlight.signal()
+        }
+
+        commandBuffer.present(drawable)
+        commandBuffer.commit()
+
+        CATransaction.commit()
+    }
+
+    func encodeRender(into texture: any MTLTexture, commandBuffer: any MTLCommandBuffer) -> Bool {
+        guard texture.width > 0,
+              texture.height > 0,
+              let computePipelineState,
+              let commandEncoder = commandBuffer.makeComputeCommandEncoder()
+        else {
+            return false
         }
 
         var shaderPoints: [(simd_float2, simd_float4)] = Array(
@@ -87,8 +102,9 @@ open class MulticolorGradientView: MetalView {
         )
 
         let parms = parameters
+        let pointCount = min(parms.points.count, Uniforms.COLOR_SLOT)
 
-        for i in 0 ..< parms.points.count {
+        for i in 0 ..< pointCount {
             let point = parms.points[i]
             let color = point.color.color(in: .lab)
             shaderPoints[i] = (
@@ -98,7 +114,7 @@ open class MulticolorGradientView: MetalView {
         }
 
         var uniforms = Uniforms(
-            pointCount: simd_int1(parms.points.count),
+            pointCount: simd_int1(pointCount),
             bias: simd_float1(parms.bias),
             power: simd_float1(parms.power),
             noise: simd_float1(parms.noise),
@@ -124,21 +140,17 @@ open class MulticolorGradientView: MetalView {
 
         commandEncoder.setComputePipelineState(computePipelineState)
         commandEncoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
-        commandEncoder.setTexture(drawable.texture, index: 4)
+        commandEncoder.setTexture(texture, index: 4)
 
         let threadGroupCount = MTLSizeMake(1, 1, 1)
         let threadGroups = MTLSizeMake(
-            drawable.texture.width / threadGroupCount.width,
-            drawable.texture.height / threadGroupCount.height,
+            texture.width / threadGroupCount.width,
+            texture.height / threadGroupCount.height,
             1,
         )
 
         commandEncoder.dispatchThreadgroups(threadGroups, threadsPerThreadgroup: threadGroupCount)
         commandEncoder.endEncoding()
-
-        commandBuffer.present(drawable)
-        commandBuffer.commit()
-
-        CATransaction.commit()
+        return true
     }
 }
