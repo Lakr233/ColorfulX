@@ -3,8 +3,6 @@
 //  ColorfulX
 //
 
-@testable import ColorfulX
-import ColorVector
 import CoreGraphics
 import ImageIO
 import Metal
@@ -13,13 +11,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
 
+@testable import ColorfulX
+
 #if canImport(UIKit)
     import UIKit
 #elseif canImport(AppKit)
     import AppKit
 #endif
 
-private struct RenderedFrame {
+struct RenderedFrame {
     let width: Int
     let height: Int
     /// Tightly packed `bgra8Unorm` premultiplied sRGB bytes (`width * height * 4`).
@@ -37,8 +37,8 @@ private struct RenderedFrame {
     }
 
     func stats(xRange: Range<Int>? = nil, yRange: Range<Int>? = nil) -> RegionStats {
-        let xs = xRange ?? (0 ..< width)
-        let ys = yRange ?? (0 ..< height)
+        let xs = xRange ?? (0..<width)
+        let ys = yRange ?? (0..<height)
         let count = Double(max(xs.count * ys.count, 1))
 
         var sumR = 0.0
@@ -98,12 +98,12 @@ private struct RenderedFrame {
         guard width > 1, height > 1 else { return 0 }
         var total = 0.0
         var samples = 0.0
-        for y in 1 ..< height {
-            for x in 1 ..< width {
+        for y in 1..<height {
+            for x in 1..<width {
                 let idx = (y * width + x) * 4
                 let left = (y * width + (x - 1)) * 4
                 let top = ((y - 1) * width + x) * 4
-                for c in 0 ..< 3 {
+                for c in 0..<3 {
                     let center = Double(bgraBytes[idx + c])
                     total += abs(center - Double(bgraBytes[left + c]))
                     total += abs(center - Double(bgraBytes[top + c]))
@@ -149,19 +149,20 @@ private struct RenderedFrame {
         let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
         let data = Data(bgraBytes)
         let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
-        let image = try XCTUnwrap(CGImage(
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bitsPerPixel: 32,
-            bytesPerRow: width * 4,
-            space: colorSpace,
-            bitmapInfo: CGBitmapInfo(rawValue: bitmapInfo),
-            provider: provider,
-            decode: nil,
-            shouldInterpolate: false,
-            intent: .defaultIntent,
-        ))
+        let image = try XCTUnwrap(
+            CGImage(
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: width * 4,
+                space: colorSpace,
+                bitmapInfo: CGBitmapInfo(rawValue: bitmapInfo),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: false,
+                intent: .defaultIntent,
+            ))
         let output = NSMutableData()
         let destination = try XCTUnwrap(
             CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil),
@@ -170,6 +171,57 @@ private struct RenderedFrame {
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         return output as Data
     }
+}
+
+@MainActor
+func renderGradientOffscreen(view: MulticolorGradientView, width: Int, height: Int) throws -> RenderedFrame {
+    let link = try XCTUnwrap(view.metalLink)
+    let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+        pixelFormat: .bgra8Unorm,
+        width: width,
+        height: height,
+        mipmapped: false,
+    )
+    descriptor.usage = [.shaderWrite, .shaderRead]
+    descriptor.storageMode = .shared
+    let texture = try XCTUnwrap(link.metalDevice.makeTexture(descriptor: descriptor))
+    return try renderGradientIntoTexture(view: view, texture: texture)
+}
+
+@MainActor
+func renderGradientIntoTexture(view: MulticolorGradientView, texture: any MTLTexture) throws -> RenderedFrame {
+    let link = try XCTUnwrap(view.metalLink)
+    let width = texture.width
+    let height = texture.height
+    let bytesPerRow = width * 4
+    let byteCount = bytesPerRow * height
+    let readbackBuffer = try XCTUnwrap(link.metalDevice.makeBuffer(length: byteCount, options: .storageModeShared))
+
+    let commandBuffer = try XCTUnwrap(link.commandQueue.makeCommandBuffer())
+    XCTAssertTrue(view.encodeRender(into: texture, commandBuffer: commandBuffer))
+
+    let blit = try XCTUnwrap(commandBuffer.makeBlitCommandEncoder())
+    blit.copy(
+        from: texture,
+        sourceSlice: 0,
+        sourceLevel: 0,
+        sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+        sourceSize: MTLSize(width: width, height: height, depth: 1),
+        to: readbackBuffer,
+        destinationOffset: 0,
+        destinationBytesPerRow: bytesPerRow,
+        destinationBytesPerImage: byteCount,
+    )
+    blit.endEncoding()
+
+    commandBuffer.commit()
+    commandBuffer.waitUntilCompleted()
+    XCTAssertEqual(
+        commandBuffer.status, .completed, "Metal command buffer failed: \(String(describing: commandBuffer.error))")
+
+    let pointer = readbackBuffer.contents().bindMemory(to: UInt8.self, capacity: byteCount)
+    let bytes = Array(UnsafeBufferPointer(start: pointer, count: byteCount))
+    return RenderedFrame(width: width, height: height, bgraBytes: bytes)
 }
 
 final class MetalVisualRenderingTests: XCTestCase {
@@ -238,8 +290,8 @@ final class MetalVisualRenderingTests: XCTestCase {
             frames.append((preset, frame))
         }
 
-        for i in 0 ..< frames.count {
-            for j in (i + 1) ..< frames.count {
+        for i in 0..<frames.count {
+            for j in (i + 1)..<frames.count {
                 let diff = frames[i].1.meanAbsoluteDiff(to: frames[j].1)
                 XCTAssertGreaterThan(
                     diff,
@@ -315,7 +367,7 @@ final class MetalVisualRenderingTests: XCTestCase {
         let t0 = try renderOffscreen(view: rectView, width: Self.renderSize, height: Self.renderSize)
         try dumpVisual(t0, named: "11_anim_t0")
 
-        for _ in 0 ..< 16 {
+        for _ in 0..<16 {
             rectView.updateRenderParameters(deltaTime: 0.05)
         }
         let t1 = try renderOffscreen(view: rectView, width: Self.renderSize, height: Self.renderSize)
@@ -330,7 +382,7 @@ final class MetalVisualRenderingTests: XCTestCase {
         randomView.speed = 3.0
         randomView.updateRenderParameters(deltaTime: 0)
         let r0 = try renderOffscreen(view: randomView, width: 128, height: 128)
-        for _ in 0 ..< 24 {
+        for _ in 0..<24 {
             randomView.updateRenderParameters(deltaTime: 0.05)
         }
         let r1 = try renderOffscreen(view: randomView, width: 128, height: 128)
@@ -417,7 +469,7 @@ final class MetalVisualRenderingTests: XCTestCase {
         // Hide grandparent, switch palette to sunset, simulate multiple ticks: output must stay frozen.
         grandparent.isHidden = true
         view.setColors(.sunset, animated: false, repeats: false)
-        for _ in 0 ..< 5 {
+        for _ in 0..<5 {
             link.onSynchronizationUpdate?()
         }
         XCTAssertEqual(view.lastRenderExecution, renderedBeforeHide)
@@ -481,7 +533,7 @@ final class MetalVisualRenderingTests: XCTestCase {
         XCTAssertEqual(emptyStats.maxChannel, 0, accuracy: 1e-6)
 
         // 4. More than 8 color stops safely truncate to Uniforms.COLOR_SLOT without trapping.
-        let tenStops = (0 ..< 10).map { idx in
+        let tenStops = (0..<10).map { idx in
             let ratio = Double(idx) / 9.0
             let color = ColorVector(
                 ColorElement(red: CGFloat(ratio), green: CGFloat(1 - ratio), blue: 0.6, alpha: 1.0),
@@ -545,7 +597,9 @@ final class MetalVisualRenderingTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeFourCornerParameters(bias: Double, power: Double, noise: Double) -> MulticolorGradientView.Parameters {
+    private func makeFourCornerParameters(bias: Double, power: Double, noise: Double)
+        -> MulticolorGradientView.Parameters
+    {
         .init(
             points: [
                 .init(
@@ -573,52 +627,12 @@ final class MetalVisualRenderingTests: XCTestCase {
 
     @MainActor
     private func renderOffscreen(view: MulticolorGradientView, width: Int, height: Int) throws -> RenderedFrame {
-        let link = try XCTUnwrap(view.metalLink)
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .bgra8Unorm,
-            width: width,
-            height: height,
-            mipmapped: false,
-        )
-        descriptor.usage = [.shaderWrite, .shaderRead]
-        descriptor.storageMode = .shared
-        let texture = try XCTUnwrap(link.metalDevice.makeTexture(descriptor: descriptor))
-        return try renderIntoTexture(view: view, texture: texture)
+        try renderGradientOffscreen(view: view, width: width, height: height)
     }
 
     @MainActor
     private func renderIntoTexture(view: MulticolorGradientView, texture: any MTLTexture) throws -> RenderedFrame {
-        let link = try XCTUnwrap(view.metalLink)
-        let width = texture.width
-        let height = texture.height
-        let bytesPerRow = width * 4
-        let byteCount = bytesPerRow * height
-        let readbackBuffer = try XCTUnwrap(link.metalDevice.makeBuffer(length: byteCount, options: .storageModeShared))
-
-        let commandBuffer = try XCTUnwrap(link.commandQueue.makeCommandBuffer())
-        XCTAssertTrue(view.encodeRender(into: texture, commandBuffer: commandBuffer))
-
-        let blit = try XCTUnwrap(commandBuffer.makeBlitCommandEncoder())
-        blit.copy(
-            from: texture,
-            sourceSlice: 0,
-            sourceLevel: 0,
-            sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
-            sourceSize: MTLSize(width: width, height: height, depth: 1),
-            to: readbackBuffer,
-            destinationOffset: 0,
-            destinationBytesPerRow: bytesPerRow,
-            destinationBytesPerImage: byteCount,
-        )
-        blit.endEncoding()
-
-        commandBuffer.commit()
-        commandBuffer.waitUntilCompleted()
-        XCTAssertEqual(commandBuffer.status, .completed, "Metal command buffer failed: \(String(describing: commandBuffer.error))")
-
-        let pointer = readbackBuffer.contents().bindMemory(to: UInt8.self, capacity: byteCount)
-        let bytes = Array(UnsafeBufferPointer(start: pointer, count: byteCount))
-        return RenderedFrame(width: width, height: height, bgraBytes: bytes)
+        try renderGradientIntoTexture(view: view, texture: texture)
     }
 
     private func assertFourCornerRGBY(
@@ -627,12 +641,12 @@ final class MetalVisualRenderingTests: XCTestCase {
         line: UInt = #line,
     ) {
         let patch = max(frame.width / 10, 4)
-        let topLeft = frame.stats(xRange: 0 ..< patch, yRange: 0 ..< patch)
-        let topRight = frame.stats(xRange: (frame.width - patch) ..< frame.width, yRange: 0 ..< patch)
-        let bottomLeft = frame.stats(xRange: 0 ..< patch, yRange: (frame.height - patch) ..< frame.height)
+        let topLeft = frame.stats(xRange: 0..<patch, yRange: 0..<patch)
+        let topRight = frame.stats(xRange: (frame.width - patch)..<frame.width, yRange: 0..<patch)
+        let bottomLeft = frame.stats(xRange: 0..<patch, yRange: (frame.height - patch)..<frame.height)
         let bottomRight = frame.stats(
-            xRange: (frame.width - patch) ..< frame.width,
-            yRange: (frame.height - patch) ..< frame.height,
+            xRange: (frame.width - patch)..<frame.width,
+            yRange: (frame.height - patch)..<frame.height,
         )
 
         // Top-left: Red
@@ -665,12 +679,15 @@ final class MetalVisualRenderingTests: XCTestCase {
         line: UInt = #line,
     ) {
         let stats = frame.stats()
-        XCTAssertGreaterThan(stats.meanA, 0.98, "\(label): expected opaque output, got alpha=\(stats.meanA)", file: file, line: line)
+        XCTAssertGreaterThan(
+            stats.meanA, 0.98, "\(label): expected opaque output, got alpha=\(stats.meanA)", file: file, line: line)
         XCTAssertGreaterThan(stats.meanLuminance, 0.05, "\(label): unexpectedly all-black", file: file, line: line)
         XCTAssertLessThan(stats.meanLuminance, 0.95, "\(label): unexpectedly all-white", file: file, line: line)
         XCTAssertGreaterThan(stats.maxChannel, 0.25, "\(label): dynamic range too dark", file: file, line: line)
         XCTAssertLessThan(stats.minChannel, 0.85, "\(label): dynamic range too bright", file: file, line: line)
-        XCTAssertGreaterThan(stats.rgbStdDev, 0.04, "\(label): degenerated to flat/monochrome (std=\(stats.rgbStdDev))", file: file, line: line)
+        XCTAssertGreaterThan(
+            stats.rgbStdDev, 0.04, "\(label): degenerated to flat/monochrome (std=\(stats.rgbStdDev))", file: file,
+            line: line)
     }
 
     @MainActor

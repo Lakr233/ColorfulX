@@ -3,10 +3,10 @@
 //  ColorfulX
 //
 
-@testable import ColorfulX
-import ColorVector
 import Metal
 import XCTest
+
+@testable import ColorfulX
 
 #if canImport(UIKit)
     import UIKit
@@ -115,7 +115,7 @@ final class ColorfulXTests: XCTestCase {
         let results = try await withThrowingTaskGroup(
             of: (ObjectIdentifier, ObjectIdentifier, ObjectIdentifier).self,
         ) { group in
-            for idx in 0 ..< taskCount {
+            for idx in 0..<taskCount {
                 group.addTask {
                     if idx.isMultiple(of: 4) {
                         let invalid = try cache.computePipelineState(for: device, functionName: "missing_\(idx)")
@@ -162,7 +162,7 @@ final class ColorfulXTests: XCTestCase {
             var strongViews: [AnimatedMulticolorGradientView] = []
             strongViews.reserveCapacity(viewCount)
 
-            for index in 0 ..< viewCount {
+            for index in 0..<viewCount {
                 let view = AnimatedMulticolorGradientView()
                 let preset = ColorfulPreset.allCases[index % ColorfulPreset.allCases.count]
                 view.setColors(preset, animated: false)
@@ -189,7 +189,7 @@ final class ColorfulXTests: XCTestCase {
         }
 
         // Flush CATransaction completion blocks and pending autoreleased layers.
-        for _ in 0 ..< 4 {
+        for _ in 0..<4 {
             autoreleasepool {
                 CATransaction.flush()
                 RunLoop.main.run(until: Date().addingTimeInterval(0.03))
@@ -261,7 +261,7 @@ final class ColorfulXTests: XCTestCase {
         XCTAssertNil(link.metalLayer.nextDrawable())
 
         // Repeatedly calling render() when drawable is unavailable must release frameInFlight every time.
-        for _ in 0 ..< 12 {
+        for _ in 0..<12 {
             view.render()
         }
 
@@ -369,8 +369,8 @@ final class ColorfulXTests: XCTestCase {
         }
 
         // Verify every pair of presets has a measurably distinct RGB palette.
-        for i in 0 ..< signatures.count {
-            for j in (i + 1) ..< signatures.count {
+        for i in 0..<signatures.count {
+            for j in (i + 1)..<signatures.count {
                 let (presetA, colorsA) = signatures[i]
                 let (presetB, colorsB) = signatures[j]
                 if colorsA.count != colorsB.count {
@@ -462,7 +462,7 @@ final class ColorfulXTests: XCTestCase {
         view.setColors(TestPalette.quad, animated: false, repeats: false)
         XCTAssertEqual(view.speckles.filter(\.enabled).count, 4)
 
-        let twelveColors = (0 ..< 12).map { idx in
+        let twelveColors = (0..<12).map { idx in
             ColorElement(red: CGFloat(idx) / 11.0, green: 0.5, blue: 1.0 - CGFloat(idx) / 11.0, alpha: 1.0)
         }
         view.setColors(twelveColors, animated: false, repeats: false)
@@ -474,7 +474,7 @@ final class ColorfulXTests: XCTestCase {
         XCTAssertFalse(view.isColorTransitionCompleted())
         XCTAssertTrue(view.shouldRenderNextFrameWithinSynchornization())
 
-        for _ in 0 ..< 60 {
+        for _ in 0..<60 {
             view.updateRenderParameters(deltaTime: 0.1)
         }
         for speckle in view.speckles where speckle.enabled {
@@ -503,10 +503,10 @@ final class ColorfulXTests: XCTestCase {
     func testRoundedRectangleDirectorClampingAndDirectionalMotion() {
         let director = SpeckleAnimationRoundedRectangleDirector(
             inset: 0.15,
-            cornerRadius: 2.0, // clamped to 0.5
+            cornerRadius: 2.0,  // clamped to 0.5
             direction: .clockwise,
-            movementRate: -5.0, // clamped to 0
-            positionResponseRate: -1.0, // clamped to 0
+            movementRate: -5.0,  // clamped to 0
+            positionResponseRate: -1.0,  // clamped to 0
         )
         XCTAssertEqual(director.cornerRadius, 0.5, accuracy: 1e-9)
         XCTAssertEqual(director.movementRate, 0, accuracy: 1e-9)
@@ -518,14 +518,14 @@ final class ColorfulXTests: XCTestCase {
 
         director.movementRate = 0.5
         director.positionResponseRate = 2.0
-        director.cornerRadius = 0.0 // sharp rectangle path
+        director.cornerRadius = 0.0  // sharp rectangle path
         director.update(deltaTime: 0)
         let initialPositions = view.speckles.prefix(4).map {
             SIMD2($0.position.x.context.currentPos, $0.position.y.context.currentPos)
         }
 
         // Advance clockwise and ensure finite displacement.
-        for _ in 0 ..< 10 {
+        for _ in 0..<10 {
             director.update(deltaTime: 0.05)
         }
         let cwPositions = view.speckles.prefix(4).map {

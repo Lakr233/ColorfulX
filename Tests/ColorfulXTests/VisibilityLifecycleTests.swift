@@ -3,10 +3,10 @@
 //  ColorfulX
 //
 
-@testable import ColorfulX
-import ColorVector
 import SwiftUI
 import XCTest
+
+@testable import ColorfulX
 
 #if canImport(UIKit)
     import UIKit
@@ -32,7 +32,8 @@ func makeTestWindow(size: CGSize) throws -> TestWindowHost {
         // Bare SwiftPM `xctest` on Mac Catalyst runs without a host UIApplication/NSApplication,
         // so instantiating UIWindow throws NSInternalInconsistencyException in UIKitMacHelper.
         let selector = NSSelectorFromString("sharedApplication")
-        let hasHostApplication = UIApplication.responds(to: selector)
+        let hasHostApplication =
+            UIApplication.responds(to: selector)
             && UIApplication.perform(selector)?.takeUnretainedValue() != nil
         try XCTSkipUnless(
             hasHostApplication,
@@ -471,13 +472,17 @@ final class VisibilityLifecycleTests: XCTestCase {
         let bindingPresetView = ColorfulView(color: .constant(.aurora))
         let staticPresetView = ColorfulView(color: .sunset)
         let protocolPaletteView = ColorfulView(color: SwiftUITestPalette.sample)
-        let staticGradient = MulticolorGradient(parameters: .init(
-            points: [
-                .init(color: ColorVector(ColorElement.red, usingSpace: .lab), position: .init(x: 0, y: 0)),
-                .init(color: ColorVector(ColorElement.blue, usingSpace: .lab), position: .init(x: 1, y: 1)),
-            ],
-        ))
-        _ = (bindingColorsView, staticColorsView, bindingPresetView, staticPresetView, protocolPaletteView, staticGradient)
+        let staticGradient = MulticolorGradient(
+            parameters: .init(
+                points: [
+                    .init(color: ColorVector(ColorElement.red, usingSpace: .lab), position: .init(x: 0, y: 0)),
+                    .init(color: ColorVector(ColorElement.blue, usingSpace: .lab), position: .init(x: 1, y: 1)),
+                ],
+            ))
+        _ = (
+            bindingColorsView, staticColorsView, bindingPresetView, staticPresetView, protocolPaletteView,
+            staticGradient
+        )
 
         // Mount ColorfulView inside a hidden host container, then reveal and update properties.
         let initialView = ColorfulView(
