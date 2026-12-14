@@ -1,26 +1,42 @@
 #!/bin/bash
 
-cd "$(dirname "$0")"
-cd ..
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
 
 WORKSPACE="./Example/Workspace.xcworkspace"
-SCEHEME="ColorfulApp"
+SCHEME="ColorfulApp"
 
-function test_build() {
-    DESTINATION=$1
+format_output() {
+    if command -v xcbeautify >/dev/null 2>&1; then
+        xcbeautify -qq
+    else
+        cat
+    fi
+}
+
+test_build() {
+    local DESTINATION="$1"
+    local XCODEBUILD_ARGS=(
+        -workspace "$WORKSPACE"
+        -scheme "$SCHEME"
+        -destination "$DESTINATION"
+        -configuration Release
+    )
+    if [ -n "${DERIVED_DATA_PATH:-}" ]; then
+        XCODEBUILD_ARGS+=(-derivedDataPath "$DERIVED_DATA_PATH")
+    fi
+
     echo "[*] test build for $DESTINATION"
     xcodebuild \
-        -workspace "$WORKSPACE" \
-        -scheme "$SCEHEME" \
-        -destination "$DESTINATION" \
-        -configuration Release \
+        "${XCODEBUILD_ARGS[@]}" \
         clean build \
         CODE_SIGN_IDENTITY="" \
         CODE_SIGNING_ALLOWED=NO \
-        | xcbeautify -qq
-    EXIT_CODE=${PIPESTATUS[0]}
+        | format_output
+    local EXIT_CODE=${PIPESTATUS[0]}
     echo "[*] finished with exit code $EXIT_CODE"
-    if [ $EXIT_CODE -ne 0 ]; then
+    if [ "$EXIT_CODE" -ne 0 ]; then
         echo "[!] failed to build for $DESTINATION"
         exit 1
     fi

@@ -1,169 +1,60 @@
-//
-//  Color.swift
-//
-//
-//  Created by QAQ on 2023/12/3.
-//
-
-import ColorVector
 import Foundation
-
-#if canImport(CoreImage)
-    import CoreImage
-#endif
-
-private struct RGBAComponents {
-    let red: Double
-    let green: Double
-    let blue: Double
-    let alpha: Double
-}
-
-public typealias ColorSpace = ColorVector.Space
 
 #if canImport(UIKit)
     import UIKit
-
     public typealias ColorElement = UIColor
-#endif
-
-#if !canImport(UIKit) && canImport(AppKit)
+#elseif canImport(AppKit)
     import AppKit
-
+    #if canImport(CoreImage)
+        import CoreImage
+    #endif
     public typealias ColorElement = NSColor
 #endif
 
+public typealias ColorSpace = ColorVector.Space
+
 public extension ColorVector {
     init(_ color: ColorElement, usingSpace space: Space = .rgb) {
-        guard let components = extractRGBAComponents(from: color) else {
+        guard let rgba = extractRGBA(from: color) else {
             assertionFailure("Failed to normalize color components: \(color)")
             self.init(space: space)
             return
         }
-
-        let clamped = RGBAComponents(
-            red: clamp01(components.red),
-            green: clamp01(components.green),
-            blue: clamp01(components.blue),
-            alpha: clamp01(components.alpha),
+        let rgb = ColorVector(
+            v: rgba.clamped(lowerBound: .zero, upperBound: .one) * SIMD4<Double>(255, 255, 255, 1),
+            space: .rgb
         )
-
-        let rgbVector = ColorVector(
-            v: .init(
-                clamped.red * 255,
-                clamped.green * 255,
-                clamped.blue * 255,
-                clamped.alpha,
-            ), space: .rgb,
-        )
-        if space == .rgb {
-            self = rgbVector
-        } else {
-            self = rgbVector.color(in: space)
-        }
+        self = space == .rgb ? rgb : rgb.color(in: space)
     }
 }
 
-private func extractRGBAComponents(from color: ColorElement) -> RGBAComponents? {
+private func extractRGBA(from color: ColorElement) -> SIMD4<Double>? {
     #if canImport(UIKit)
-        return extractRGBAComponents(from: color.cgColor)
+        return extractRGBA(from: color.cgColor)
     #else
-        let cgColor = color.cgColor
-        if let components = extractRGBAComponents(from: cgColor) {
-            return components
+        if let rgba = extractRGBA(from: color.cgColor) { return rgba }
+        for space in [NSColorSpace.extendedSRGB, .sRGB, .deviceRGB, .genericRGB] {
+            if let rgba = color.usingColorSpace(space).flatMap({ extractRGBA(from: $0.cgColor) }) { return rgba }
         }
-
-        let candidateSpaces: [NSColorSpace] = [
-            .extendedSRGB,
-            .sRGB,
-            .deviceRGB,
-            .genericRGB,
-        ]
-
-        for space in candidateSpaces {
-            if let converted = color.usingColorSpace(space) {
-                let cgColor = converted.cgColor
-                if let components = extractRGBAComponents(from: cgColor) {
-                    return components
-                }
-            }
-        }
-
         #if canImport(CoreImage)
-            if let ciColor = CIColor(color: color) {
-                return RGBAComponents(
-                    red: Double(ciColor.red),
-                    green: Double(ciColor.green),
-                    blue: Double(ciColor.blue),
-                    alpha: Double(ciColor.alpha),
-                )
+            return CIColor(color: color).map {
+                SIMD4(Double($0.red), Double($0.green), Double($0.blue), Double($0.alpha))
             }
+        #else
+            return nil
         #endif
-
-        return nil
     #endif
 }
 
-private func extractRGBAComponents(from cgColor: CGColor) -> RGBAComponents? {
+private func extractRGBA(from cgColor: CGColor) -> SIMD4<Double>? {
     guard let srgbSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-    let normalizedColor =
-        cgColor.converted(
-            to: srgbSpace,
-            intent: .defaultIntent,
-            options: nil,
-        ) ?? cgColor
-
-    guard let rawComponents = normalizedColor.components, !rawComponents.isEmpty else {
-        return nil
+    let normalized = cgColor.converted(to: srgbSpace, intent: .defaultIntent, options: nil) ?? cgColor
+    guard let c = normalized.components else { return nil }
+    switch c.count {
+    case 4...: return SIMD4(Double(c[0]), Double(c[1]), Double(c[2]), Double(c[3]))
+    case 3: return SIMD4(Double(c[0]), Double(c[1]), Double(c[2]), Double(normalized.alpha))
+    case 2: return SIMD4(Double(c[0]), Double(c[0]), Double(c[0]), Double(c[1]))
+    case 1: return SIMD4(Double(c[0]), Double(c[0]), Double(c[0]), Double(normalized.alpha))
+    default: return nil
     }
-
-    if rawComponents.count >= 4 {
-        return RGBAComponents(
-            red: Double(rawComponents[0]),
-            green: Double(rawComponents[1]),
-            blue: Double(rawComponents[2]),
-            alpha: Double(rawComponents[3]),
-        )
-    }
-
-    if rawComponents.count == 3 {
-        return RGBAComponents(
-            red: Double(rawComponents[0]),
-            green: Double(rawComponents[1]),
-            blue: Double(rawComponents[2]),
-            alpha: Double(normalizedColor.alpha),
-        )
-    }
-
-    if rawComponents.count == 2 {
-        let white = Double(rawComponents[0])
-        return RGBAComponents(
-            red: white,
-            green: white,
-            blue: white,
-            alpha: Double(rawComponents[1]),
-        )
-    }
-
-    if rawComponents.count == 1 {
-        let white = Double(rawComponents[0])
-        return RGBAComponents(
-            red: white,
-            green: white,
-            blue: white,
-            alpha: Double(normalizedColor.alpha),
-        )
-    }
-
-    return nil
-}
-
-private func clamp01(_ value: Double) -> Double {
-    if value < 0 {
-        return 0
-    }
-    if value > 1 {
-        return 1
-    }
-    return value
 }

@@ -10,7 +10,7 @@ ColorfulX is a Metal-backed gradient renderer for Apple platforms. It combines L
 - `AnimatedMulticolorGradientView` drives time-based updates with frame limiting, noise, bias, and transition controls.
 - `ColorfulView` exposes the renderer to SwiftUI using familiar bindings, while `MulticolorGradient` covers static gradients.
 - Built-in presets (`ColorfulPreset`) and the `ColorfulColors` protocol make it easy to capture repeatable palettes.
-- Example app (`Example/ColorfulApp`) showcases live controls for every parameter, including frame limiting and render scaling.
+- Example apps (`Example/ColorfulApp` and `Example/AuroraGlow`) showcase live controls for presets, animation speed, bias, noise, transition speed, frame limiting, and render scaling.
 
 ## Requirements
 
@@ -23,7 +23,7 @@ ColorfulX is a Metal-backed gradient renderer for Apple platforms. It combines L
 Add ColorfulX to your package dependencies:
 
 ```swift
-.package(url: "https://github.com/Lakr233/ColorfulX.git", from: "5.8.0")
+.package(url: "https://github.com/Lakr233/ColorfulX.git", from: "7.0.0")
 ```
 
 Add `ColorfulX` to any target that needs the library:
@@ -39,7 +39,7 @@ Xcode users can also add the package through **File → Add Packages…** and pa
 
 ## Example App
 
-- Open `Example/ColorfulApp.xcodeproj` or the workspace inside `Example/ColorfulApp.xcworkspace`.
+- Open `Example/ColorfulApp.xcodeproj` or the workspace `Example/Workspace.xcworkspace`.
 - Run the **ColorfulApp** scheme on your preferred device or simulator.
 - Use the control panel to tweak preset selection, speed, bias, noise, transition speed, frame limit, and render scale. The chessboard overlay (`ChessboardView`) helps visualise transparency on visionOS/macOS.
 
@@ -79,7 +79,7 @@ struct AnimatedGradientDemo: View {
 }
 ```
 
-`ColorfulView` also accepts bindings to `[Color]`, constant presets (`ColorfulPreset`), or any custom type conforming to `ColorfulColors`. The `animationDirector` parameter allows customizing animation behavior (e.g., using `SpeckleAnimationRoundedRectangleDirector` for path-based movement). Internally the view converts data to `ColorVector` instances and feeds `AnimatedMulticolorGradientViewRepresentable`.
+`ColorfulView` accepts bindings or constant values for `[Color]` and `ColorfulPreset`, as well as any custom type conforming to `ColorfulColors`. The `animationDirector` parameter allows customizing animation behavior (e.g., using `SpeckleAnimationRoundedRectangleDirector` for path-based movement). Internally the view converts data to `ColorVector` instances and feeds `AnimatedMulticolorGradientViewRepresentable`.
 
 ### Static Gradient
 
@@ -90,17 +90,16 @@ For non-animated backgrounds use `MulticolorGradient` (SwiftUI wrapper for `Mult
 ```swift
 import ColorfulX
 import SwiftUI
-import ColorVector
 
 struct StaticGradientDemo: View {
     private let parameters = MulticolorGradientView.Parameters(
         points: [
             .init(
-                color: ColorVector(UIColor.systemPink, usingSpace: .lab),
+                color: ColorVector(ColorElement.systemPink, usingSpace: .lab),
                 position: .init(x: 0.0, y: 0.0)
             ),
             .init(
-                color: ColorVector(UIColor.systemBlue, usingSpace: .lab),
+                color: ColorVector(ColorElement.systemBlue, usingSpace: .lab),
                 position: .init(x: 1.0, y: 1.0)
             )
         ],
@@ -116,7 +115,7 @@ struct StaticGradientDemo: View {
 }
 ```
 
-The underlying shader supports up to eight color stops (`Uniforms.COLOR_SLOT`). When fewer colors are supplied, the view can repeat stops to fill the pipeline.
+The underlying shader supports up to eight color stops (`Uniforms.COLOR_SLOT`, `8`). For static gradients (`MulticolorGradient` / `MulticolorGradientView`), any additional color stops are truncated at eight without repeating stops; repeating fewer colors to fill all eight slots (`repeats`) applies to animated views (`AnimatedMulticolorGradientView` / `ColorfulView`).
 
 ## UIKit & AppKit Usage
 
@@ -141,14 +140,13 @@ animatedView.renderScale = 1.0
 
 ```swift
 import ColorfulX
-import ColorVector
 
 let staticView = MulticolorGradientView()
 staticView.parameters = .init(
     points: [
-        .init(color: ColorVector(UIColor.systemOrange, usingSpace: .lab), position: .init(x: 0.0, y: 0.0)),
-        .init(color: ColorVector(UIColor.systemTeal, usingSpace: .lab), position: .init(x: 1.0, y: 0.5)),
-        .init(color: ColorVector(UIColor.systemPurple, usingSpace: .lab), position: .init(x: 0.2, y: 1.0))
+        .init(color: ColorVector(ColorElement.systemOrange, usingSpace: .lab), position: .init(x: 0.0, y: 0.0)),
+        .init(color: ColorVector(ColorElement.systemTeal, usingSpace: .lab), position: .init(x: 1.0, y: 0.5)),
+        .init(color: ColorVector(ColorElement.systemPurple, usingSpace: .lab), position: .init(x: 0.2, y: 1.0))
     ],
     bias: 0.015,
     power: 4,
@@ -156,11 +154,11 @@ staticView.parameters = .init(
 )
 ```
 
-`MulticolorGradientView` renders immediately when `parameters` change and respects `renderScale` (via `metalLink.scaleFactor`) for performance tuning.
+`MulticolorGradientView` schedules rendering on the next display refresh when `parameters` change and respects `renderScale` for performance tuning.
 
 ## Presets and Custom Palettes
 
-- Built-in palettes live in `Sources/ColorfulX/ColorfulPreset.swift`. Each case conforms to `ColorfulColors`, exposes a human-readable `hint`, and maps to up to eight LAB colors.
+- Built-in palettes live in `Sources/ColorfulX/ColorfulPreset.swift`. `ColorfulPreset` conforms to `ColorfulColors`, exposes a human-readable `hint`, and provides up to eight `ColorElement` stops that are interpolated in LAB color space.
 - Create custom palettes by conforming to `ColorfulColors`:
 
 ```swift
@@ -184,14 +182,14 @@ enum MarketingTheme: ColorfulColors {
 
 | Parameter         | Applies To                                   | Description                                                                                                                 |
 | ----------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `speed`           | Animated views                               | Scales how quickly speckles traverse the canvas (`moveDelta` in `AnimatedMulticolorGradientView+Update`).                   |
+| `speed`           | Animated views                               | Scales how quickly speckles traverse the canvas (driven by `AnimatedMulticolorGradientView` via its `animationDirector`).   |
 | `bias`            | Animated & static                            | Controls gradient spread (passed to shader bias). Lower values harden the gradient shape; typical range `0.00001 ... 0.01`. |
 | `power`           | Static (`MulticolorGradientView.Parameters`) | Shapes falloff curve; default is `4`.                                                                                       |
-| `noise`           | Animated & static                            | Adds procedural noise in the shader; higher values cost more GPU time.                                                      |
+| `noise`           | Animated & static                            | Adds procedural noise in the shader to reduce banding (computed per pixel regardless of magnitude).                         |
 | `transitionSpeed` | Animated views                               | Determines how fast colors interpolate when palettes change.                                                                |
 | `frameLimit`      | Animated views                               | Caps rendering frequency without altering vsync scheduling. Use 0 for unlimited.                                            |
 | `renderScale`     | Animated & static                            | Adjusts Metal drawable scale; lowering improves performance at the cost of resolution.                                      |
-| `repeats`         | Animated views                               | Fills unused color slots by repeating colors; disable when the number of stops is stable.                                   |
+| `repeats`         | Animated views (init / `setColors`)          | Fills unused color slots by repeating colors; disable when the number of stops is stable.                                   |
 
 Tips:
 
@@ -201,8 +199,8 @@ Tips:
 
 ## Troubleshooting
 
-- **No animation appearance** – verify `speed > 0` and that the view remains in a window; `AnimatedMulticolorGradientView` pauses when detached.
-- **Palette updates snap instantly** – pass `animated: true` (default) and ensure `transitionSpeed` is greater than zero when calling `setColors`.
+- **No animation appearance** – verify `speed > 0` and that the view is visible in a window with non-zero bounds and alpha; `MetalView` pauses updates while detached, hidden, or zero-sized.
+- **Palette updates snap instantly** – pass `animated: true` (default) when calling `setColors`; in SwiftUI, `ColorfulView` disables transition animation when `transitionSpeed <= 0`.
 - **Visible aliasing** – increase `renderScale` toward `1.0` or higher when using heavy noise.
 - **Fewer than expected colors** – ensure `repeats` is `true` or provide at least as many colors as needed (max eight).
 
@@ -211,9 +209,10 @@ Tips:
 Bug reports and pull requests are welcome on GitHub issues. When contributing:
 
 1. Fork the repository and create a feature branch.
-2. Update or add SwiftUI/Example demos if behaviour changes.
-3. Run the Example app to verify visual regressions.
-4. Submit a pull request with a clear summary of the change.
+2. Update or add tests and SwiftUI/Example demos if behaviour changes.
+3. Run `./Scripts/lint.sh`, `swift test`, and `./Scripts/test.build.sh` to verify formatting, lint rules, unit tests, and multi-platform builds.
+4. Run the Example app to verify visual regressions.
+5. Submit a pull request with a clear summary of the change.
 
 ## License
 

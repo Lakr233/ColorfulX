@@ -1,22 +1,13 @@
 {
-  "originHash" : "d4bde1c4e2ad04621d786a9887d44ddbbfd4e70218bf453f91a219e93748628c",
+  "originHash" : "b58f72d37469536dfca2be0b4ddaad69d5387e118a444593d70a2db626ba5dcb",
   "pins" : [
-    {
-      "identity" : "colorvector",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Lakr233/ColorVector.git",
-      "state" : {
-        "revision" : "6dc3839b6060b835aed8dc82d2d620cc3b4ebe33",
-        "version" : "2.0.0"
-      }
-    },
     {
       "identity" : "displaylink",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Lakr233/DisplayLink.git",
       "state" : {
-        "revision" : "41bea2661e04bebcb1c4f15fc0b6197850100fdd",
-        "version" : "3.0.1"
+        "revision" : "dbe72cc026bed8996c3a0c01f1ad12720770afbd",
+        "version" : "3.0.2"
       }
     },
     {
