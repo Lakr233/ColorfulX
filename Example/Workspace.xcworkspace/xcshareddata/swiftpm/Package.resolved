@@ -1,24 +1,6 @@
 {
-  "originHash" : "ae95628700b55f5f3b0515d62d5f93717b48c5cd468c527b291ad520b27f9177",
+  "originHash" : "63fd99f21f534aed9fd7face408f2cde36f71c992bc183552578bf60a7c3a862",
   "pins" : [
-    {
-      "identity" : "colorfulx",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Lakr233/ColorfulX",
-      "state" : {
-        "revision" : "059c2b45f4279e59ab05a1b88e0b8b661650a86e",
-        "version" : "6.3.0"
-      }
-    },
-    {
-      "identity" : "colorvector",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Lakr233/ColorVector.git",
-      "state" : {
-        "revision" : "6dc3839b6060b835aed8dc82d2d620cc3b4ebe33",
-        "version" : "2.0.0"
-      }
-    },
     {
       "identity" : "displaylink",
       "kind" : "remoteSourceControl",
@@ -42,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Lakr233/SpringInterpolation.git",
       "state" : {
-        "revision" : "c98d56c895abc41b3f78097dae7ab6dfb015e147",
-        "version" : "3.0.1"
+        "revision" : "2f3f600248a2610d99123e036ae42bf0f1bb4b7f",
+        "version" : "3.0.2"
       }
     }
   ],

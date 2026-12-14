@@ -15,7 +15,7 @@ let package = Package(
         .library(name: "ColorfulX", targets: ["ColorfulX"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/Lakr233/SpringInterpolation.git", from: "3.0.1"),
+        .package(url: "https://github.com/Lakr233/SpringInterpolation.git", from: "3.0.2"),
         .package(url: "https://github.com/Lakr233/DisplayLink.git", from: "3.0.2"),
     ],
     targets: [

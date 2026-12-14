@@ -1,5 +1,5 @@
 {
-  "originHash" : "b58f72d37469536dfca2be0b4ddaad69d5387e118a444593d70a2db626ba5dcb",
+  "originHash" : "6ceabc1970cd5f1a1c7b0ee409465b1cf8b7cfae159d30413fd81dd2f7a1a546",
   "pins" : [
     {
       "identity" : "displaylink",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Lakr233/SpringInterpolation.git",
       "state" : {
-        "revision" : "c98d56c895abc41b3f78097dae7ab6dfb015e147",
-        "version" : "3.0.1"
+        "revision" : "2f3f600248a2610d99123e036ae42bf0f1bb4b7f",
+        "version" : "3.0.2"
       }
     }
   ],
