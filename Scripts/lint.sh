@@ -635,9 +635,9 @@ else:
 
 
 # 5. Metal shader #define COLOR_SOLT <N> matches static let COLOR_SLOT = <N>
-metal_program_path = sources_dir / "MetalProgram.swift"
+metal_program_path = sources_dir / "MetalProgram.metal"
 if not metal_program_path.exists():
-    fail("Sources/ColorfulX/MetalProgram.swift is missing")
+    fail("Sources/ColorfulX/MetalProgram.metal is missing")
 else:
     metal_src = metal_program_path.read_text(encoding="utf-8")
     metal_matches = re.findall(r"#define\s+COLOR_SOLT\s+(\d+)", metal_src)
@@ -662,7 +662,7 @@ else:
 
     if len(metal_matches) != 1:
         fail(
-            f"Sources/ColorfulX/MetalProgram.swift: expected exactly 1 '#define COLOR_SOLT <N>', "
+            f"Sources/ColorfulX/MetalProgram.metal: expected exactly 1 '#define COLOR_SOLT <N>', "
             f"found {len(metal_matches)}"
         )
     if len(swift_matches) != 1:
@@ -676,7 +676,7 @@ else:
         swift_val = int(swift_raw.replace("_", ""))
         if metal_val != swift_val:
             fail(
-                f"COLOR_SLOT mismatch: MetalProgram.swift defines COLOR_SOLT={metal_val}, "
+                f"COLOR_SLOT mismatch: MetalProgram.metal defines COLOR_SOLT={metal_val}, "
                 f"but {swift_rel}:{swift_line} defines COLOR_SLOT={swift_val}"
             )
 

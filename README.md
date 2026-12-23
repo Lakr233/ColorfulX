@@ -17,6 +17,7 @@ ColorfulX is a Metal-backed gradient renderer for Apple platforms. It combines L
 - Swift 6.2 or later (`// swift-tools-version: 6.2` in `Package.swift`).
 - iOS 15+, macOS 12+, macCatalyst 15+, tvOS 15+, visionOS 1+ (see `Package.swift`).
 - A device or simulator with Metal support.
+- Xcode's Metal Toolchain, which compiles the shader at build time. If the build reports it missing, run `xcodebuild -downloadComponent MetalToolchain`.
 
 ## Installation (Swift Package Manager)
 
@@ -155,6 +156,16 @@ staticView.parameters = .init(
 ```
 
 `MulticolorGradientView` schedules rendering on the next display refresh when `parameters` change and respects `renderScale` for performance tuning.
+
+## Prewarming
+
+The first gradient view in a process builds a Metal compute pipeline on the main thread. To have it ready before a view appears, prewarm it at launch:
+
+```swift
+Task { await MulticolorGradientView.prewarm() }
+```
+
+All gradient views share the result, including `ColorfulView`. A view created before prewarming finishes waits only for the remaining work.
 
 ## Presets and Custom Palettes
 

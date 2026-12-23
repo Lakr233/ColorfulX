@@ -25,6 +25,9 @@ let package = Package(
                 "SpringInterpolation",
                 "DisplayLink",
             ],
+            resources: [
+                .process("MetalProgram.metal"),
+            ],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
             ],

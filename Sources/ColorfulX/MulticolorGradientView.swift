@@ -19,6 +19,14 @@ open class MulticolorGradientView: MetalView {
         }
     }
 
+    /// Builds the GPU resources shared by all gradient views away from the calling actor, so that
+    /// the first view does not have to build them on the main thread. Repeated calls do no extra work.
+    @concurrent public nonisolated static func prewarm() async {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        _ = MetalResourceCache.shared.commandQueue(for: device)
+        _ = try? MetalResourceCache.shared.computePipelineState(for: device, functionName: "blend_colors")
+    }
+
     override func vsync() {
         super.vsync()
         renderIfNeeded()

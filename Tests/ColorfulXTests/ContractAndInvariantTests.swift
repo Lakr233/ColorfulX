@@ -483,6 +483,16 @@ final class ContractAndInvariantTests: XCTestCase {
         XCTAssertNotNil(library.makeFunction(name: "blend_colors"))
     }
 
+    @MainActor
+    func testPrewarmBuildsThePipelineViewsUse() async throws {
+        let device = try requireMetalDevice()
+        await MulticolorGradientView.prewarm()
+        let pipeline = try XCTUnwrap(
+            MetalResourceCache.shared.computePipelineState(for: device, functionName: "blend_colors"))
+        XCTAssertTrue(MulticolorGradientView().computePipelineState === pipeline)
+        XCTAssertTrue(AnimatedMulticolorGradientView().computePipelineState === pipeline)
+    }
+
     // MARK: - 2. Metal Uniforms ABI Layout
 
     func testUniformsMatchesMetalABIMemoryLayout() {
@@ -584,50 +594,40 @@ final class ContractAndInvariantTests: XCTestCase {
 
     // MARK: - 3. Shader / Swift Constant Parity
 
-    func testShaderDefinitionMatchesSwiftConstants() throws {
-        let source = MetalProgram.colorful.rawValue
-        let trimmedLines =
-            source
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+    func testCompiledShaderMatchesSwiftUniforms() throws {
+        guard #available(macOS 13.0, iOS 16.0, tvOS 16.0, *) else { throw XCTSkip("Requires MTLBinding reflection") }
+        let device = try requireMetalDevice()
+        let kernel = try XCTUnwrap(device.createColorfulLibrary().makeFunction(name: "blend_colors"))
+        var reflection: MTLComputePipelineReflection?
+        _ = try device.makeComputePipelineState(
+            function: kernel, options: [.bindingInfo, .bufferTypeInfo], reflection: &reflection)
+        let bindings = try XCTUnwrap(reflection).bindings
 
-        XCTAssertEqual(Uniforms.COLOR_SLOT, 8)
-        XCTAssertTrue(
-            trimmedLines.contains("#define COLOR_SOLT \(Uniforms.COLOR_SLOT)"),
-            "Metal shader must define #define COLOR_SOLT \(Uniforms.COLOR_SLOT)"
-        )
-        XCTAssertTrue(source.contains("float2 points[COLOR_SOLT];"))
-        XCTAssertTrue(source.contains("float4 colors[COLOR_SOLT];"))
+        let texture = try XCTUnwrap(bindings.first { $0.type == .texture } as? any MTLTextureBinding)
+        XCTAssertEqual(texture.index, 4)
+        XCTAssertEqual(texture.access, .writeOnly)
 
-        let kernelPrefix = "kernel void blend_colors("
-        let signatureStart = try XCTUnwrap(
-            source.range(of: kernelPrefix),
-            "Metal shader must declare kernel void blend_colors"
-        )
-        let paramStart = source.index(before: signatureStart.upperBound)
-        var depth = 0
-        var paramEnd: String.Index?
-        var cursor = paramStart
-        while cursor < source.endIndex {
-            let char = source[cursor]
-            if char == "(" {
-                depth += 1
-            } else if char == ")" {
-                depth -= 1
-                if depth == 0 {
-                    paramEnd = cursor
-                    break
-                }
-            }
-            cursor = source.index(after: cursor)
+        let buffer = try XCTUnwrap(bindings.first { $0.type == .buffer } as? any MTLBufferBinding)
+        XCTAssertEqual(buffer.index, 0)
+        XCTAssertEqual(buffer.bufferDataSize, MemoryLayout<Uniforms>.size)
+
+        let uniforms = try XCTUnwrap(buffer.bufferStructType)
+        let offsets: [(name: String, offset: Int?)] = [
+            ("point_count", MemoryLayout<Uniforms>.offset(of: \.pointCount)),
+            ("bias", MemoryLayout<Uniforms>.offset(of: \.bias)),
+            ("power", MemoryLayout<Uniforms>.offset(of: \.power)),
+            ("noise", MemoryLayout<Uniforms>.offset(of: \.noise)),
+            ("points", MemoryLayout<Uniforms>.offset(of: \.points)),
+            ("colors", MemoryLayout<Uniforms>.offset(of: \.colors)),
+        ]
+        XCTAssertEqual(uniforms.members.map(\.name), offsets.map(\.name))
+        for (name, offset) in offsets {
+            XCTAssertEqual(uniforms.memberByName(name)?.offset, offset, "\(name) offset")
         }
-
-        let closingParen = try XCTUnwrap(paramEnd, "Malformed blend_colors parameter list")
-        let parameterList = String(source[signatureStart.upperBound..<closingParen])
-        XCTAssertTrue(parameterList.contains("texture2d<float, access::write>"))
-        XCTAssertTrue(parameterList.contains("[[texture(4)]]"))
-        XCTAssertTrue(parameterList.contains("constant Uniforms"))
-        XCTAssertTrue(parameterList.contains("[[buffer(0)]]"))
+        for name in ["points", "colors"] {
+            let array = try XCTUnwrap(uniforms.memberByName(name)?.arrayType())
+            XCTAssertEqual(array.arrayLength, Uniforms.COLOR_SLOT, "\(name) length")
+        }
     }
 
     // MARK: - 4. Analytical Rounded-Rectangle Path Geometric Invariants
