@@ -24,7 +24,7 @@ ColorfulX is a Metal-backed gradient renderer for Apple platforms. It combines L
 Add ColorfulX to your package dependencies:
 
 ```swift
-.package(url: "https://github.com/Lakr233/ColorfulX.git", from: "7.0.0")
+.package(url: "https://github.com/Lakr233/ColorfulX.git", from: "7.1.0")
 ```
 
 Add `ColorfulX` to any target that needs the library:
