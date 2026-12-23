@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.." || exit 1
 
 WORKSPACE="./Example/Workspace.xcworkspace"
 SCHEME="ColorfulApp"
+DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-/private/tmp/colorfulx-deriveddata}"
 
 format_output() {
     if command -v xcbeautify >/dev/null 2>&1; then
@@ -17,15 +18,14 @@ format_output() {
 
 test_build() {
     local DESTINATION="$1"
+    local PRODUCTS="$DERIVED_DATA_PATH/Build/Products/$2"
     local XCODEBUILD_ARGS=(
         -workspace "$WORKSPACE"
         -scheme "$SCHEME"
         -destination "$DESTINATION"
         -configuration Release
+        -derivedDataPath "$DERIVED_DATA_PATH"
     )
-    if [ -n "${DERIVED_DATA_PATH:-}" ]; then
-        XCODEBUILD_ARGS+=(-derivedDataPath "$DERIVED_DATA_PATH")
-    fi
 
     echo "[*] test build for $DESTINATION"
     xcodebuild \
@@ -40,15 +40,19 @@ test_build() {
         echo "[!] failed to build for $DESTINATION"
         exit 1
     fi
+    if [ -z "$(find "$PRODUCTS/ColorfulX_ColorfulX.bundle" -name default.metallib)" ]; then
+        echo "[!] missing precompiled Metal library for $DESTINATION"
+        exit 1
+    fi
 }
 
-test_build "generic/platform=macOS"
-test_build "generic/platform=macOS,variant=Mac Catalyst"
-test_build "generic/platform=iOS"
-test_build "generic/platform=iOS Simulator"
-test_build "generic/platform=tvOS"
-test_build "generic/platform=tvOS Simulator"
-test_build "generic/platform=xrOS"
-test_build "generic/platform=xrOS Simulator"
+test_build "generic/platform=macOS" Release
+test_build "generic/platform=macOS,variant=Mac Catalyst" Release-maccatalyst
+test_build "generic/platform=iOS" Release-iphoneos
+test_build "generic/platform=iOS Simulator" Release-iphonesimulator
+test_build "generic/platform=tvOS" Release-appletvos
+test_build "generic/platform=tvOS Simulator" Release-appletvsimulator
+test_build "generic/platform=xrOS" Release-xros
+test_build "generic/platform=xrOS Simulator" Release-xrsimulator
 
 echo "[*] all builds succeeded"

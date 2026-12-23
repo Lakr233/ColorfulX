@@ -145,6 +145,47 @@ final class ColorfulXTests: XCTestCase {
         }
     }
 
+    func testBuildingLibraryDoesNotBlockOtherResources() throws {
+        let device = try requireMetalDevice()
+        let buildStarted = DispatchSemaphore(value: 0)
+        let finishBuild = DispatchSemaphore(value: 0)
+        let cache = MetalResourceCache { device in
+            buildStarted.signal()
+            finishBuild.wait()
+            return try MetalResourceCache.loadLibrary(for: device)
+        }
+
+        let libraryBuilt = expectation(description: "library built")
+        DispatchQueue.global().async {
+            XCTAssertNotNil(try? cache.library(for: device))
+            libraryBuilt.fulfill()
+        }
+        XCTAssertEqual(buildStarted.wait(timeout: .now() + 10), .success)
+
+        let queueReturned = expectation(description: "command queue returned while the library is still building")
+        DispatchQueue.global().async {
+            XCTAssertNotNil(cache.commandQueue(for: device))
+            queueReturned.fulfill()
+        }
+        wait(for: [queueReturned], timeout: 10)
+        finishBuild.signal()
+        wait(for: [libraryBuilt], timeout: 10)
+    }
+
+    func testFailedLibraryBuildIsRetried() throws {
+        struct BuildFailure: Error {}
+        let device = try requireMetalDevice()
+        let failures = DispatchSemaphore(value: 0)
+        failures.signal()
+        let cache = MetalResourceCache { device in
+            if failures.wait(timeout: .now()) == .success { throw BuildFailure() }
+            return try MetalResourceCache.loadLibrary(for: device)
+        }
+
+        XCTAssertThrowsError(try cache.computePipelineState(for: device, functionName: "blend_colors"))
+        XCTAssertNotNil(try cache.computePipelineState(for: device, functionName: "blend_colors"))
+    }
+
     @MainActor
     func testManyAnimatedViewsShareSingleMetalResourcesAndDeallocateCleanly() throws {
         let device = try requireMetalDevice()
